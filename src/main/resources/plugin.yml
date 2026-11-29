@@ -2,7 +2,7 @@
 name: PlaytimeRewards
 version: 1.0.0
 main: com.zennbu.playtimerewards.PlaytimeRewards
-api-version: '26.2'
+api-version: '1.21'
 author: Zennbu
 description: Advanced Playtime Rewards Plugin
 
@@ -26,4 +26,3 @@ permissions:
   playtimerewards.admin:
     description: PlaytimeRewards admin permission
     default: op
-    
