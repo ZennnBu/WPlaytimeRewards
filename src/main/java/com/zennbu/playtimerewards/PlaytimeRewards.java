@@ -33,6 +33,7 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
     private YamlConfiguration data;
 
     private static final String ADMIN_PERMISSION = "playtimerewards.admin";
+    private static final String GUI_TITLE = ChatColor.DARK_GREEN + "Playtime Rewards";
 
     @Override
     public void onEnable() {
@@ -47,15 +48,12 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
         }
 
         getServer().getPluginManager().registerEvents(this, this);
-
         getLogger().info("PlaytimeRewards enabled!");
-        getLogger().info("Version: " + getDescription().getVersion());
     }
 
     @Override
     public void onDisable() {
         savePlayerData();
-        getLogger().info("PlaytimeRewards disabled!");
     }
 
     private boolean setupEconomy() {
@@ -83,9 +81,7 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
 
         if (!dataFile.exists()) {
             try {
-                if (!dataFile.createNewFile()) {
-                    getLogger().warning("Could not create data.yml!");
-                }
+                dataFile.createNewFile();
             } catch (IOException e) {
                 getLogger().severe("Could not create data.yml!");
                 e.printStackTrace();
@@ -113,14 +109,11 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
     }
 
     private long getPlaytimeMinutes(Player player) {
-        int ticks = player.getStatistic(Statistic.PLAY_ONE_MINUTE);
-        return ticks / 1200L;
+        return player.getStatistic(Statistic.PLAY_ONE_MINUTE) / 1200L;
     }
 
     private String formatTime(long minutes) {
-        long hours = minutes / 60;
-        long remainingMinutes = minutes % 60;
-        return hours + "h " + remainingMinutes + "m";
+        return (minutes / 60) + "h " + (minutes % 60) + "m";
     }
 
     @Override
@@ -137,7 +130,7 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
             }
 
             player.sendMessage(color(
-                    "&8[&dPlaytimeRewards&8] &fYour playtime: &a"
+                    "&8[&aPlaytimeRewards&8] &fYour playtime: &a"
                             + formatTime(getPlaytimeMinutes(player))
             ));
             return true;
@@ -156,9 +149,7 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
                 }
 
                 reloadConfig();
-                player.sendMessage(color(
-                        "&aPlaytimeRewards configuration reloaded!"
-                ));
+                player.sendMessage(color("&aConfiguration reloaded!"));
                 return true;
             }
 
@@ -169,19 +160,37 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
         return false;
     }
 
+    private ItemStack createItem(
+            Material material,
+            String name,
+            List<String> lore
+    ) {
+        ItemStack item = new ItemStack(material);
+        ItemMeta meta = item.getItemMeta();
+
+        if (meta != null) {
+            meta.setDisplayName(color(name));
+            meta.setLore(lore);
+            item.setItemMeta(meta);
+        }
+
+        return item;
+    }
+
     private void openRewardsGUI(Player player) {
         int size = getConfig().getInt("gui.size", 27);
         size = Math.max(9, Math.min(54, ((size + 8) / 9) * 9));
 
         String title = color(getConfig().getString(
                 "gui.title",
-                "&8Playtime Rewards"
+                "&2Playtime Rewards"
         ));
 
         RewardsHolder holder = new RewardsHolder();
-
         Inventory inventory = Bukkit.createInventory(holder, size, title);
         holder.setInventory(inventory);
+
+        long playtime = getPlaytimeMinutes(player);
 
         ConfigurationSection rewards =
                 getConfig().getConfigurationSection("rewards");
@@ -191,7 +200,6 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
                 String path = "rewards." + id;
 
                 int slot = getConfig().getInt(path + ".slot", 0);
-
                 if (slot < 0 || slot >= size) {
                     continue;
                 }
@@ -200,47 +208,66 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
                         path + ".required-minutes", 0
                 );
 
-                double money = getConfig().getDouble(
-                        path + ".money", 0
-                );
+                double money = getConfig().getDouble(path + ".money", 0);
 
                 boolean claimed = data.getBoolean(
                         "claimed." + player.getUniqueId() + "." + id
                 );
 
-                ItemStack item = new ItemStack(
-                        claimed ? Material.MINECART : Material.CHEST
-                );
+                boolean unlocked = playtime >= required;
 
-                ItemMeta meta = item.getItemMeta();
+                Material material;
+                String status;
 
-                if (meta != null) {
-                    meta.setDisplayName(color(getConfig().getString(
-                            path + ".display-name",
-                            "&a" + id
-                    )));
-
-                    List<String> lore = new ArrayList<>();
-
-                    lore.add(color("&7Required: &f" + formatTime(required)));
-                    lore.add(color("&7Reward: &6$" + money));
-                    lore.add("");
-
-                    if (claimed) {
-                        lore.add(color("&cAlready claimed!"));
-                    } else if (getPlaytimeMinutes(player) >= required) {
-                        lore.add(color("&aClick to claim!"));
-                    } else {
-                        lore.add(color("&cNot unlocked yet!"));
-                    }
-
-                    meta.setLore(lore);
-                    item.setItemMeta(meta);
+                if (claimed) {
+                    material = Material.MINECART;
+                    status = "&cAlready Claimed";
+                } else if (unlocked) {
+                    material = Material.CHEST;
+                    status = "&aClick to Claim";
+                } else {
+                    material = Material.BARRIER;
+                    status = "&cLocked";
                 }
 
-                inventory.setItem(slot, item);
+                String displayName = getConfig().getString(
+                        path + ".display-name",
+                        "&f" + id
+                );
+
+                List<String> lore = new ArrayList<>();
+                lore.add(color("&7Required Playtime:"));
+                lore.add(color("&f" + formatTime(required)));
+                lore.add("");
+                lore.add(color("&7Reward: &6$" + money));
+                lore.add("");
+                lore.add(color(status));
+
+                inventory.setItem(slot, createItem(
+                        material, displayName, lore
+                ));
             }
         }
+
+        int infoSlot = size - 5;
+
+        List<String> infoLore = new ArrayList<>();
+        infoLore.add(color("&7Your total playtime:"));
+        infoLore.add(color("&a" + formatTime(playtime)));
+        infoLore.add("");
+        infoLore.add(color("&7Claim rewards by playing"));
+
+        inventory.setItem(infoSlot, createItem(
+                Material.CLOCK,
+                "&eYour Playtime",
+                infoLore
+        ));
+
+        inventory.setItem(size - 1, createItem(
+                Material.BARRIER,
+                "&cClose",
+                List.of(color("&7Click to close this menu"))
+        ));
 
         player.openInventory(inventory);
     }
@@ -259,9 +286,14 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
         }
 
         int slot = event.getRawSlot();
+        int size = event.getView().getTopInventory().getSize();
 
-        if (slot < 0 ||
-                slot >= event.getView().getTopInventory().getSize()) {
+        if (slot < 0 || slot >= size) {
+            return;
+        }
+
+        if (slot == size - 1) {
+            player.closeInventory();
             return;
         }
 
@@ -275,18 +307,15 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
         for (String id : rewards.getKeys(false)) {
             String path = "rewards." + id;
 
-            if (getConfig().getInt(path + ".slot", -1) != slot) {
-                continue;
+            if (getConfig().getInt(path + ".slot", -1) == slot) {
+                claimReward(player, id);
+                return;
             }
-
-            claimReward(player, id);
-            return;
         }
     }
 
     private void claimReward(Player player, String id) {
         String path = "rewards." + id;
-
         String claimPath =
                 "claimed." + player.getUniqueId() + "." + id;
 
@@ -315,17 +344,9 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
         }
 
         if (money > 0) {
-            if (economy == null) {
-                player.sendMessage(color(
-                        "&cEconomy is currently unavailable!"
-                ));
-                return;
-            }
-
-            if (!economy.depositPlayer(player, money).transactionSuccess()) {
-                player.sendMessage(color(
-                        "&cCould not deposit your reward!"
-                ));
+            if (economy == null ||
+                    !economy.depositPlayer(player, money).transactionSuccess()) {
+                player.sendMessage(color("&cCould not deposit your reward!"));
                 return;
             }
         }
@@ -333,19 +354,15 @@ public final class PlaytimeRewards extends JavaPlugin implements Listener {
         data.set(claimPath, true);
         savePlayerData();
 
-        String message = getConfig().getString(
+        player.sendMessage(color(getConfig().getString(
                 path + ".message",
                 "&aReward claimed successfully!"
-        );
+        )));
 
-        player.sendMessage(color(message));
-
-        player.closeInventory();
         openRewardsGUI(player);
     }
 
     private static class RewardsHolder implements InventoryHolder {
-
         private Inventory inventory;
 
         public void setInventory(Inventory inventory) {
