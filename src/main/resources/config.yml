@@ -1,11 +1,11 @@
 
 settings:
-  prefix: "&8[&dPlaytimeRewards&8] "
+  prefix: "&8[&aPlaytimeRewards&8] "
   update-interval: 60
   save-interval: 300
 
 gui:
-  title: "&8Playtime Rewards"
+  title: "&2Playtime Rewards"
   size: 27
 
 rewards:
@@ -44,4 +44,3 @@ messages:
   reload: "&aConfiguration reloaded!"
   player-only: "&cOnly players can use this command!"
   reward-claimed: "&aReward claimed successfully!"
-  
